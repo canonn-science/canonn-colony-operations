@@ -5,6 +5,7 @@ import {
   ArchitectSubmission,
   buildArchitectFormBody,
 } from './data/architect-form';
+import { ASSIGN_PARAM } from './data/assign-architect-link';
 import { ArchitectInfo, ArchitectRegistryRow } from './data/architect-registry';
 import { TimedRegistryRow, parseRegistryLog } from './data/architect-run-rate';
 import { isHomeSystem } from './data/home-systems';
@@ -22,6 +23,7 @@ import {
   computePriority,
 } from './data/priority';
 import { PriorityWatchlistEntry } from './data/priority-watchlist';
+import { readSavedSystems, saveSystems } from './data/systems-cache';
 
 /** Base URL for the Canonn cloud-function query API. */
 const QUERY_BASE = 'https://us-central1-canonn-api-236217.cloudfunctions.net/query';
@@ -897,6 +899,8 @@ function overrideEntries(record: BgsSystemRecord): PriorityWatchlistEntry[] {
  * The list is loaded once; the table sorts, filters and pages it itself, and scores each system
  * with {@link computePriority} using the constants the response carries. It is never served once
  * it is {@link SYSTEMS_MAX_AGE_MS} old: the next {@link getSystems} after that fetches again.
+ * The full list is also saved in the browser, and a page opened from an `assign` link uses that
+ * copy, while it is young enough, instead of fetching.
  *
  * The Architect Registry the Assign dialog suggests from is built from the same response (one
  * row per system, the tracker's latest). An assignment submitted here is remembered locally for
@@ -920,9 +924,15 @@ export class CanonnBgsService {
   /**
    * Every system (or just those of one `tier`): from memory if it was loaded less than
    * {@link SYSTEMS_MAX_AGE_MS} ago, otherwise fetched afresh. A failed fetch isn't remembered,
-   * so the next call tries again.
+   * so the next call tries again. On a page opened from an `assign` link, the full list may
+   * also come from the copy an earlier page load saved, under the same age limit.
    */
   getSystems(tier?: SystemsTier): Promise<BgsSnapshot> {
+    const useSaved = !tier && new URLSearchParams(window.location.search).has(ASSIGN_PARAM);
+    return this.heldOrLoaded(tier, useSaved);
+  }
+
+  private heldOrLoaded(tier: SystemsTier | undefined, useSaved: boolean): Promise<BgsSnapshot> {
     const key = tier ?? '';
     const held = this.systemsPromises.get(key);
     if (held && Date.now() - (this.loadedAt.get(key) ?? 0) < SYSTEMS_MAX_AGE_MS) {
@@ -930,9 +940,9 @@ export class CanonnBgsService {
     }
     let fetching = this.inFlight.get(key);
     if (!fetching) {
-      const started = this.fetchSystems(tier).then(snapshot => {
+      const started = this.fetchSystems(tier, useSaved).then(({ snapshot, fetchedAt }) => {
         this.systemsPromises.set(key, Promise.resolve(snapshot));
-        this.loadedAt.set(key, Date.now());
+        this.loadedAt.set(key, fetchedAt);
         return snapshot;
       });
       fetching = started;
@@ -947,10 +957,10 @@ export class CanonnBgsService {
     return fetching;
   }
 
-  /** Fetches a fresh list now, even though the held one is still young; overlapping callers still share one request. */
+  /** Fetches a fresh list from the API now, even though the held or saved one is still young; overlapping callers still share one request. */
   refreshSystems(tier?: SystemsTier): Promise<BgsSnapshot> {
     this.loadedAt.delete(tier ?? '');
-    return this.getSystems(tier);
+    return this.heldOrLoaded(tier, false);
   }
 
   /**
@@ -1105,10 +1115,20 @@ export class CanonnBgsService {
     return { ...p0, data, total: data.length };
   }
 
-  private async fetchSystems(tier?: SystemsTier): Promise<BgsSnapshot> {
+  /** The list as a snapshot, with when it came from the API: saved by an earlier page load if `useSaved` finds one. */
+  private async fetchSystems(
+    tier: SystemsTier | undefined,
+    useSaved: boolean,
+  ): Promise<{ snapshot: BgsSnapshot; fetchedAt: number }> {
     this.loadLogLines.set([]);
-    const response = await this.fetchTier(tier);
-    this.log(`Received ${response.data.length} systems.`);
+    const saved = useSaved ? await readSavedSystems<BgsAllResponse>(BGS_SYSTEMS_URL, SYSTEMS_MAX_AGE_MS) : null;
+    const response = saved?.response ?? (await this.fetchTier(tier));
+    const fetchedAt = saved?.fetchedAt ?? Date.now();
+    this.log(
+      saved
+        ? `Using the ${response.data.length} systems saved in this browser.`
+        : `Received ${response.data.length} systems.`,
+    );
     const { config } = response;
     if (!config) {
       // An API that predates `view=all` answers with its first page and no constants to score with.
@@ -1116,6 +1136,9 @@ export class CanonnBgsService {
     }
     if (response.data.length < response.total) {
       throw new Error(`The BGS API sent ${response.data.length} of ${response.total} systems.`);
+    }
+    if (!tier && !saved) {
+      void saveSystems(BGS_SYSTEMS_URL, response, fetchedAt);
     }
     this.log('Scoring work priority for each system...');
     const placeholders = new Set(config.placeholders);
@@ -1143,7 +1166,7 @@ export class CanonnBgsService {
       `Done. ${rows.filter(r => r.architect !== null).length} systems have an architect on record, ` +
         `${rows.filter(r => r.watchlist.length > 0).length} are on the watchlist.`,
     );
-    return { rows, generatedAt: response.generated_at ?? null, config };
+    return { snapshot: { rows, generatedAt: response.generated_at ?? null, config }, fetchedAt };
   }
 
   /**

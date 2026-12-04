@@ -125,6 +125,63 @@ describe('CanonnBgsService loading the whole list', () => {
     expect(listRequests()).toEqual([SYSTEMS_URL]);
   });
 
+  describe('the list saved in the browser', () => {
+    /** A new page load: a service with nothing in memory. */
+    function reloaded(): CanonnBgsService {
+      TestBed.resetTestingModule();
+      return TestBed.inject(CanonnBgsService);
+    }
+
+    beforeEach(() => {
+      const entries = new Map<string, Response>();
+      const cache = {
+        match: (url: string) => Promise.resolve(entries.get(url)?.clone()),
+        put: (url: string, response: Response) => Promise.resolve(void entries.set(url, response)),
+      };
+      vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
+      vi.useFakeTimers({ toFake: ['Date'] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      history.pushState({}, '', '/');
+    });
+
+    it('is used by an `assign` link while it is young enough', async () => {
+      await service.getSystems();
+      history.pushState({}, '', '/?assign=System%205');
+      vi.advanceTimersByTime(SYSTEMS_MAX_AGE_MS - 1);
+
+      const next = reloaded();
+      expect((await next.getSystems()).rows).toHaveLength(250);
+      expect(listRequests()).toHaveLength(1);
+
+      // Its age counts from the original fetch, not from when it was read back.
+      vi.advanceTimersByTime(1);
+      await next.getSystems();
+      expect(listRequests()).toHaveLength(2);
+    });
+
+    it('is ignored once it is too old', async () => {
+      await service.getSystems();
+      history.pushState({}, '', '/?assign=System%205');
+      vi.advanceTimersByTime(SYSTEMS_MAX_AGE_MS);
+
+      await reloaded().getSystems();
+      expect(listRequests()).toHaveLength(2);
+    });
+
+    it('is ignored without an `assign` param, and by a refresh', async () => {
+      await service.getSystems();
+      await reloaded().getSystems();
+      expect(listRequests()).toHaveLength(2);
+
+      history.pushState({}, '', '/?assign=System%205');
+      await reloaded().refreshSystems();
+      expect(listRequests()).toHaveLength(3);
+    });
+  });
+
   it('asks only for the P0 systems when given that tier, and keeps that list apart from the full one', async () => {
     await service.getSystems('P0');
     await service.getSystems('P0');
