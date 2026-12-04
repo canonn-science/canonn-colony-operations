@@ -29,7 +29,7 @@ import { readYourName, writeYourName } from '../data/your-name';
 
 /** The system the dialog is assigning an architect to. */
 export interface AssignArchitectDialogData {
-  row: BgsRow;
+  row: Pick<BgsRow, 'systemName' | 'factions'>;
 }
 
 /** The `preferredFaction` value meaning "Don't know" — sent to the form as no answer at all. */

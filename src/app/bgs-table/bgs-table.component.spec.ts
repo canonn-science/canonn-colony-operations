@@ -579,13 +579,14 @@ describe('BgsTableComponent over the whole list', () => {
       expect(config.data.row.systemName).toBe('System 005');
     });
 
-    it('ignores an unknown system name', async () => {
+    it('still opens the dialog for a system the list does not have', async () => {
       dialogOpen.mockReturnValue({ afterClosed: () => ({ subscribe: () => {} }) });
       history.pushState({}, '', '/?assign=Nowhere');
 
       await createWith([row('System 005')]);
 
-      expect(dialogOpen).not.toHaveBeenCalled();
+      expect(dialogOpen).toHaveBeenCalledTimes(1);
+      expect(dialogOpen.mock.calls[0][1].data.row).toEqual({ systemName: 'Nowhere', factions: [] });
     });
 
     it('sorts by architect when the link carries no explicit sort', async () => {

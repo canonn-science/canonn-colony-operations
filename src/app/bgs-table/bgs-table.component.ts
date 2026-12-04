@@ -468,12 +468,16 @@ export class BgsTableComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Opens the Assign Architect dialog a shared link's `assign` param names, once the list is in; an unknown system is ignored. */
+  /**
+   * Opens the Assign Architect dialog a shared link's `assign` param names, once the list is in. A
+   * system the list doesn't have (one only just visited) still gets the dialog, under the link's
+   * name and with no factions, so its architect can be sent to the registry form.
+   */
   private openSharedAssignDialog(rows: readonly BgsRow[]): void {
-    const wanted = new URLSearchParams(window.location.search).get(ASSIGN_PARAM)?.toLowerCase();
-    const row = wanted ? rows.find(r => r.systemName.toLowerCase() === wanted) : undefined;
-    if (row) {
-      this.openAssignDialog(row);
+    const wanted = new URLSearchParams(window.location.search).get(ASSIGN_PARAM)?.trim();
+    if (wanted) {
+      const row = rows.find(r => r.systemName.toLowerCase() === wanted.toLowerCase());
+      this.openAssignDialog(row ?? { systemName: wanted, factions: [] });
     }
   }
 
@@ -868,7 +872,7 @@ export class BgsTableComponent implements OnInit, OnDestroy {
    * Opens the Architect Registry dialog for a colony with no architect on file. Anything it
    * submits is folded straight into the loaded rows, so the table updates without a refetch.
    */
-  protected openAssignDialog(row: BgsRow): void {
+  protected openAssignDialog(row: AssignArchitectDialogData['row']): void {
     const data: AssignArchitectDialogData = { row };
     this.dialog
       .open<AssignArchitectDialogComponent, AssignArchitectDialogData, ArchitectSubmission>(
