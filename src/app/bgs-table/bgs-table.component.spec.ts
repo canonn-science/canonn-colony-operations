@@ -615,9 +615,20 @@ describe('BgsTableComponent over the whole list', () => {
       expect(visibleNames()).toContain('New System');
     });
 
-    it('sorts by architect when the link carries no explicit sort', async () => {
+    it('sorts by distance from the linked system, even one only the fresh fetch has', async () => {
       dialogOpen.mockReturnValue({ afterClosed: () => ({ subscribe: () => {} }) });
-      history.pushState({}, '', '/?assign=System%20005');
+      service.getSystem.mockResolvedValue(row('New System', { x: 100 }));
+      history.pushState({}, '', '/?assign=New%20System');
+
+      await createWith([row('System 005'), row('System 006', { x: 90 })]);
+
+      expect(visibleNames()).toEqual(['New System', 'System 006', 'System 005']);
+      expect(component.shareQuery()).toContain('near=New+System');
+    });
+
+    it('keeps the order a link asks for', async () => {
+      dialogOpen.mockReturnValue({ afterClosed: () => ({ subscribe: () => {} }) });
+      history.pushState({}, '', '/?assign=System%20005&sort=architect&dir=asc');
 
       await createWith([row('System 005'), row('System 006')]);
 

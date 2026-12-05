@@ -145,6 +145,23 @@ export function formatWait(ms: number): string {
   return `${seconds} second${seconds === 1 ? '' : 's'}`;
 }
 
+/**
+ * `rows` with an `assign` link's system as `fresh` has it, replacing the listed row or added to the
+ * end, and that system's row: the fresh one, else the listed one, else undefined.
+ */
+function withLinkedSystem(
+  rows: BgsRow[],
+  wanted: string,
+  fresh: BgsRow | null,
+): { rows: BgsRow[]; row: BgsRow | undefined } {
+  const name = (fresh?.systemName ?? wanted).toLowerCase();
+  const listed = rows.find(r => r.systemName.toLowerCase() === name);
+  if (!fresh) {
+    return { rows, row: listed };
+  }
+  return { rows: listed ? rows.map(r => (r === listed ? fresh : r)) : [...rows, fresh], row: fresh };
+}
+
 @Component({
   selector: 'app-bgs-table',
   imports: [
@@ -443,13 +460,23 @@ export class BgsTableComponent implements OnInit, OnDestroy {
     this.loading.set(true);
     this.errorMessage.set(null);
     try {
-      const snapshot = await this.bgsService.getSystems(this.tier());
-      this.allRows.set(snapshot.rows);
-      if (this.defaultAnchor() === null && snapshot.rows.length > 0) {
-        this.defaultAnchor.set(snapshot.rows[0]);
+      const wanted = this.takeAssignLink();
+      const list = this.bgsService.getSystems(this.tier());
+      // The linked system is waited for too, so the loading terminal covers both fetches.
+      const [snapshot, fresh] = await Promise.all([list, wanted ? this.bgsService.getSystem(wanted) : null]);
+      const assigned = wanted ? withLinkedSystem(snapshot.rows, wanted, fresh) : null;
+      const rows = assigned?.rows ?? snapshot.rows;
+      this.allRows.set(rows);
+      if (this.defaultAnchor() === null && rows.length > 0) {
+        this.defaultAnchor.set(rows[0]);
       }
-      this.openSharedPriorityCard(snapshot.rows);
-      void this.openSharedAssignDialog();
+      this.openSharedPriorityCard(rows);
+      if (wanted) {
+        if (assigned?.row) {
+          this.sortFromLinkedSystem(assigned.row);
+        }
+        this.openAssignDialog(assigned?.row ?? { systemName: wanted, factions: [] });
+      }
     } catch (error) {
       this.errorMessage.set(
         error instanceof Error ? `Failed to load BGS data: ${error.message}` : 'Failed to load BGS data.',
@@ -469,24 +496,29 @@ export class BgsTableComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Opens the Assign Architect dialog a shared link's `assign` param names, once the list is in,
-   * after fetching that system afresh and putting it in the table. If the fetch gets nothing, the
-   * list's row is used; a system in neither still gets the dialog, under the link's name and with
-   * no factions, so its architect can be sent to the registry form. Once per page load.
+   * The system a shared link's `assign` param names, the first time it's asked for in this page
+   * load; otherwise null. The caller opens the Assign Architect dialog for it once the list is in.
+   * A system in neither the list nor the fresh fetch still gets the dialog, under the link's name
+   * and with no factions, so its architect can be sent to the registry form.
    */
-  private async openSharedAssignDialog(): Promise<void> {
+  private takeAssignLink(): string | null {
     const wanted = new URLSearchParams(window.location.search).get(ASSIGN_PARAM)?.trim();
     if (!wanted || this.bgsService.assignLinkOpened) {
-      return;
+      return null;
     }
     this.bgsService.assignLinkOpened = true;
-    const fresh = await this.bgsService.getSystem(wanted);
-    const name = (fresh?.systemName ?? wanted).toLowerCase();
-    const listed = this.allRows()?.find(r => r.systemName.toLowerCase() === name);
-    if (fresh) {
-      this.allRows.update(rows => (listed ? rows!.map(r => (r === listed ? fresh : r)) : [...(rows ?? []), fresh]));
+    return wanted;
+  }
+
+  /** Sorts by distance from an `assign` link's system, putting it at the top, unless the link asks for another order. */
+  private sortFromLinkedSystem(row: BgsRow): void {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('near') || params.has('sort')) {
+      return;
     }
-    this.openAssignDialog(fresh ?? listed ?? { systemName: wanted, factions: [] });
+    this.selectedAnchor.set({ systemName: row.systemName, x: row.x, y: row.y, z: row.z });
+    this.mode.set('distance');
+    this.pageIndex.set(0);
   }
 
   /**
@@ -661,11 +693,6 @@ export class BgsTableComponent implements OnInit, OnDestroy {
     } else if (sortColumnParam && SORT_COLUMNS.has(sortColumnParam as SortColumn)) {
       this.sortColumn.set(sortColumnParam as SortColumn);
       this.sortDirection.set(params.get('dir') === 'desc' ? 'desc' : 'asc');
-      this.mode.set('column');
-    } else if (params.get(ASSIGN_PARAM)) {
-      // No explicit sort: an `assign` link names a system to put an architect to, so group it with its peers.
-      this.sortColumn.set('architect');
-      this.sortDirection.set('asc');
       this.mode.set('column');
     }
 

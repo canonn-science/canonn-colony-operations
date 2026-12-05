@@ -974,10 +974,23 @@ export class CanonnBgsService {
    */
   async getSystem(name: string): Promise<BgsRow | null> {
     try {
-      const [record, { config }] = await Promise.all([
-        this.fetchJson<BgsSystemRecord>(`${QUERY_BASE}/bgs/system?name=${encodeURIComponent(name)}`, SYSTEM_TIMEOUT_MS),
-        this.getSystems(),
-      ]);
+      // The list first: starting a load clears the progress log this adds to.
+      const list = this.getSystems();
+      this.log(`Asking the BGS tracker for ${name}...`);
+      const fetching = this.fetchJson<BgsSystemRecord>(
+        `${QUERY_BASE}/bgs/system?name=${encodeURIComponent(name)}`,
+        SYSTEM_TIMEOUT_MS,
+      ).then(
+        record => {
+          this.log(`Received the latest data for ${record.name}.`);
+          return record;
+        },
+        error => {
+          this.log(`No fresh data for ${name}.`);
+          throw error;
+        },
+      );
+      const [record, { config }] = await Promise.all([fetching, list]);
       const row = this.toRow(record, config, new Set(config.placeholders));
       const recent = this.readRecentAssignments().find(a => a.systemName === row.systemName);
       return recent ? rowWithAssignment(row, recent) : row;
