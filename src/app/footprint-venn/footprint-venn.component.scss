@@ -1,0 +1,159 @@
+// Colours and fonts are inherited from the census page's `--cc-*` custom properties.
+:host {
+  display: block;
+  background: var(--cc-panel);
+  border: 1px solid var(--cc-rule);
+  --fv-both: #a58aa8; // dusty purple
+}
+
+.fv-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px 0;
+}
+
+.fv-title,
+.fv-hint {
+  font-family: var(--cc-f-mono);
+  font-size: 12px;
+  color: var(--cc-ink-3);
+}
+
+.fv-title {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.fv-toggle {
+  display: inline-flex;
+  border: 1px solid var(--cc-rule);
+  border-radius: 6px;
+  overflow: hidden;
+
+  button {
+    font: inherit;
+    font-size: 13px;
+    padding: 6px 12px;
+    border: 0;
+    background: var(--cc-panel);
+    color: var(--cc-ink-2);
+    cursor: pointer;
+
+    &[aria-pressed='true'] {
+      background: var(--cc-ink);
+      color: var(--cc-panel);
+    }
+  }
+}
+
+.fv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 10px 16px 0;
+  font-size: 13px;
+  color: var(--cc-ink-2);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+}
+
+.fv-sw {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+
+  &.fv-canonn { background: var(--cc-canonn); }
+  &.fv-both { background: var(--fv-both); }
+  &.fv-cdsr { background: var(--cc-cdsr); }
+}
+
+svg {
+  display: block;
+  width: 100%;
+  max-width: 900px;
+  height: auto;
+  margin: 0 auto;
+  padding: 8px 0;
+}
+
+.fv-ring {
+  stroke-width: 1.5;
+  fill-opacity: 0.07;
+}
+
+.fv-ring-canonn {
+  fill: var(--cc-canonn);
+  stroke: var(--cc-canonn);
+}
+
+.fv-ring-cdsr {
+  fill: var(--cc-cdsr);
+  stroke: var(--cc-cdsr);
+}
+
+.fv-name {
+  fill: var(--cc-ink);
+  font-family: var(--cc-f-display);
+  font-size: 24px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.fv-dot {
+  &.fv-canonn { fill: var(--cc-canonn); }
+  &.fv-both { fill: var(--fv-both); }
+  &.fv-cdsr { fill: var(--cc-cdsr); }
+}
+
+.fv-focus {
+  fill: none;
+  stroke: var(--cc-ink);
+  stroke-width: 1.5;
+}
+
+.fv-hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--cc-rule);
+}
+
+.fv-tip {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  background: var(--cc-panel);
+  border: 1px solid var(--cc-rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 40%);
+  padding: 9px 11px;
+  font-size: 13px;
+  width: max-content;
+  max-width: 320px;
+
+  dl {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 2px 14px;
+    margin: 4px 0 0;
+    font-size: 12px;
+  }
+
+  dt {
+    color: var(--cc-ink-3);
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+}

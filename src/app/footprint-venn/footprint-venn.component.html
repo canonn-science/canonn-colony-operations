@@ -1,0 +1,66 @@
+@let v = layout();
+<div class="fv-head">
+  <div class="fv-title">Where each faction is present, one dot per system</div>
+  <div class="fv-toggle" role="group" aria-label="Which systems">
+    <button type="button" [attr.aria-pressed]="scope() === 'preferred'" (click)="setScope('preferred')">Canonn preferred</button>
+    <button type="button" [attr.aria-pressed]="scope() === 'all'" (click)="setScope('all')">All systems</button>
+  </div>
+</div>
+
+<div class="fv-legend">
+  @for (region of regions; track region) {
+    <span><i [class]="'fv-sw fv-' + region"></i>{{ regionLabel[region] }} <b>{{ v.counts[region] | number }}</b></span>
+  }
+</div>
+
+<svg
+  [attr.viewBox]="'0 0 ' + width + ' ' + height"
+  role="img"
+  [attr.aria-label]="
+    'Venn diagram: ' + v.counts.canonn + ' systems with Canonn only, ' + v.counts.both + ' with both, ' + v.counts.cdsr + ' with CDSR only'
+  "
+  (pointermove)="onPointer($event)"
+  (pointerdown)="onPointer($event)"
+  (pointerleave)="clearHover()"
+>
+  <circle class="fv-ring fv-ring-canonn" [attr.cx]="canonnX" [attr.cy]="centreY" [attr.r]="radius" />
+  <circle class="fv-ring fv-ring-cdsr" [attr.cx]="cdsrX" [attr.cy]="centreY" [attr.r]="radius" />
+  <text class="fv-name" x="55" y="30">Canonn</text>
+  <text class="fv-name" [attr.x]="width - 55" y="30" text-anchor="end">CDSR</text>
+  @for (dot of v.dots; track dot.row.systemName) {
+    <circle [class]="'fv-dot fv-' + dot.region" [attr.cx]="dot.x" [attr.cy]="dot.y" [attr.r]="v.dotRadius" />
+  }
+  @if (hover(); as h) {
+    <circle class="fv-focus" [attr.cx]="h.dot.x" [attr.cy]="h.dot.y" [attr.r]="v.dotRadius + 3" />
+  }
+</svg>
+
+<div class="fv-hint">
+  <span>Hover or tap a dot for the system</span>
+  @if (v.outside) {
+    <span>{{ v.outside | number }} {{ v.outside === 1 ? 'system has' : 'systems have' }} neither faction present and {{ v.outside === 1 ? 'is' : 'are' }} not drawn</span>
+  }
+</div>
+
+@if (hover(); as h) {
+  @let row = h.dot.row;
+  <div class="fv-tip" [style.left.px]="h.x" [style.top.px]="h.y" [style.transform]="tipTransform(h)">
+    <strong>{{ row.systemName }}</strong>
+    <dl>
+      <dt>Architect</dt>
+      <dd>{{ architect(row) }}</dd>
+      <dt>Preferred faction</dt>
+      <dd>{{ row.preferredFaction ?? '—' }}</dd>
+      <dt>Controller</dt>
+      <dd>{{ row.controllingFaction ?? '—' }}</dd>
+      <dt>Canonn influence</dt>
+      <dd>{{ row.canonnInfluence === null ? '—' : (row.canonnInfluence | number: '1.1-1') + '%' }}</dd>
+      <dt>CDSR influence</dt>
+      <dd>{{ row.cdsrInfluence === null ? '—' : (row.cdsrInfluence | number: '1.1-1') + '%' }}</dd>
+      <dt>Population</dt>
+      <dd>{{ row.population === null ? '—' : (row.population | number) }}</dd>
+      <dt>Stations</dt>
+      <dd>{{ row.stationCount ?? '—' }}</dd>
+    </dl>
+  </div>
+}

@@ -27,6 +27,7 @@ import {
 import { LoadingTerminalComponent } from '../loading-terminal/loading-terminal.component';
 import { CensusAtlasComponent } from '../census-atlas/census-atlas.component';
 import { AtlasStats, computeAtlasStats } from '../data/atlas-stats';
+import { FootprintVennComponent } from '../footprint-venn/footprint-venn.component';
 import {
   ARCHITECT_TARGET_DATE,
   BurndownPoint,
@@ -154,7 +155,7 @@ type FNAdjEntry = [FNNode, number, FNLink];
  */
 @Component({
   selector: 'app-colony-census',
-  imports: [LoadingTerminalComponent, CensusAtlasComponent],
+  imports: [LoadingTerminalComponent, CensusAtlasComponent, FootprintVennComponent],
   templateUrl: './colony-census.component.html',
   styleUrl: './colony-census.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
