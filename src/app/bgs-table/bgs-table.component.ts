@@ -449,7 +449,7 @@ export class BgsTableComponent implements OnInit, OnDestroy {
         this.defaultAnchor.set(snapshot.rows[0]);
       }
       this.openSharedPriorityCard(snapshot.rows);
-      this.openSharedAssignDialog(snapshot.rows);
+      void this.openSharedAssignDialog();
     } catch (error) {
       this.errorMessage.set(
         error instanceof Error ? `Failed to load BGS data: ${error.message}` : 'Failed to load BGS data.',
@@ -469,16 +469,24 @@ export class BgsTableComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Opens the Assign Architect dialog a shared link's `assign` param names, once the list is in. A
-   * system the list doesn't have (one only just visited) still gets the dialog, under the link's
-   * name and with no factions, so its architect can be sent to the registry form.
+   * Opens the Assign Architect dialog a shared link's `assign` param names, once the list is in,
+   * after fetching that system afresh and putting it in the table. If the fetch gets nothing, the
+   * list's row is used; a system in neither still gets the dialog, under the link's name and with
+   * no factions, so its architect can be sent to the registry form. Once per page load.
    */
-  private openSharedAssignDialog(rows: readonly BgsRow[]): void {
+  private async openSharedAssignDialog(): Promise<void> {
     const wanted = new URLSearchParams(window.location.search).get(ASSIGN_PARAM)?.trim();
-    if (wanted) {
-      const row = rows.find(r => r.systemName.toLowerCase() === wanted.toLowerCase());
-      this.openAssignDialog(row ?? { systemName: wanted, factions: [] });
+    if (!wanted || this.bgsService.assignLinkOpened) {
+      return;
     }
+    this.bgsService.assignLinkOpened = true;
+    const fresh = await this.bgsService.getSystem(wanted);
+    const name = (fresh?.systemName ?? wanted).toLowerCase();
+    const listed = this.allRows()?.find(r => r.systemName.toLowerCase() === name);
+    if (fresh) {
+      this.allRows.update(rows => (listed ? rows!.map(r => (r === listed ? fresh : r)) : [...(rows ?? []), fresh]));
+    }
+    this.openAssignDialog(fresh ?? listed ?? { systemName: wanted, factions: [] });
   }
 
   /**

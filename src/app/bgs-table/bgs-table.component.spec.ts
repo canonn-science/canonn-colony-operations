@@ -78,6 +78,7 @@ describe('BgsTableComponent over the whole list', () => {
     loadLog: () => string[];
     getArchitectRegistry: ReturnType<typeof vi.fn>;
     typeahead: ReturnType<typeof vi.fn>;
+    getSystem: ReturnType<typeof vi.fn>;
   };
 
   /** Reaches past `protected`/`private` — these are the component's externally observable state. */
@@ -107,6 +108,7 @@ describe('BgsTableComponent over the whole list', () => {
       loadLog: () => [],
       getArchitectRegistry: vi.fn().mockResolvedValue([]),
       typeahead: vi.fn().mockResolvedValue({ min_max: [], values: [] }),
+      getSystem: vi.fn().mockResolvedValue(null),
     };
 
     await TestBed.configureTestingModule({
@@ -587,6 +589,30 @@ describe('BgsTableComponent over the whole list', () => {
 
       expect(dialogOpen).toHaveBeenCalledTimes(1);
       expect(dialogOpen.mock.calls[0][1].data.row).toEqual({ systemName: 'Nowhere', factions: [] });
+    });
+
+    it('uses the freshly fetched system over the listed one, in the dialog and the table', async () => {
+      dialogOpen.mockReturnValue({ afterClosed: () => ({ subscribe: () => {} }) });
+      service.getSystem.mockResolvedValue(row('System 005', { architect: 'Cmdr New' }));
+      history.pushState({}, '', '/?assign=system%20005');
+
+      await createWith([row('System 005'), row('System 006')]);
+
+      expect(service.getSystem).toHaveBeenCalledWith('system 005');
+      expect(dialogOpen.mock.calls[0][1].data.row.architect).toBe('Cmdr New');
+      expect(total()).toBe(2);
+      expect(component['visibleRows']().find(r => r.systemName === 'System 005')?.architect).toBe('Cmdr New');
+    });
+
+    it('adds a fetched system the list does not have', async () => {
+      dialogOpen.mockReturnValue({ afterClosed: () => ({ subscribe: () => {} }) });
+      service.getSystem.mockResolvedValue(row('New System'));
+      history.pushState({}, '', '/?assign=New%20System');
+
+      await createWith([row('System 005')]);
+
+      expect(dialogOpen.mock.calls[0][1].data.row.systemName).toBe('New System');
+      expect(visibleNames()).toContain('New System');
     });
 
     it('sorts by architect when the link carries no explicit sort', async () => {

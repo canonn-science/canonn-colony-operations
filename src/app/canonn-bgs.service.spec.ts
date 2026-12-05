@@ -182,6 +182,35 @@ describe('CanonnBgsService loading the whole list', () => {
     });
   });
 
+  describe('fetching one system', () => {
+    function answerOneSystem(response: () => Response): void {
+      const list = fakeFetch(api);
+      fetchMock.mockImplementation((url: string) =>
+        url.startsWith(`${QUERY_BASE}/bgs/system?`) ? Promise.resolve(response()) : list(url),
+      );
+    }
+
+    it('asks by name and returns it as a row, even if the list does not have it', async () => {
+      answerOneSystem(() => textResponse(JSON.stringify(systemRecord('New System'))));
+
+      expect((await service.getSystem('new system'))?.systemName).toBe('New System');
+      expect(fetchMock).toHaveBeenCalledWith(`${QUERY_BASE}/bgs/system?name=new%20system`, expect.anything());
+    });
+
+    it('returns null for an unknown system, after one attempt', async () => {
+      answerOneSystem(() => textResponse('{"error":"not found"}', 404));
+
+      expect(await service.getSystem('Nowhere')).toBeNull();
+    });
+
+    it('returns null when the fetch fails, without retrying', async () => {
+      answerOneSystem(() => textResponse('', 500));
+
+      expect(await service.getSystem('System 5')).toBeNull();
+      expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/bgs/system?'))).toHaveLength(1);
+    });
+  });
+
   it('asks only for the P0 systems when given that tier, and keeps that list apart from the full one', async () => {
     await service.getSystems('P0');
     await service.getSystems('P0');

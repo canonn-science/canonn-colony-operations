@@ -50,6 +50,8 @@ const FORM_SUBMIT_TIMEOUT_MS = 15000;
 
 /** Timeout for the whole-list fetch (ms) — one response carrying every system, so well over a page's worth. */
 const SYSTEMS_TIMEOUT_MS = 60000;
+/** Timeout for the one-system fetch (ms). Not retried: the Assign dialog is waiting on it, and can open without it. */
+const SYSTEM_TIMEOUT_MS = 8000;
 /** How long a loaded list is served before the next request for it fetches a fresh one (ms). */
 export const SYSTEMS_MAX_AGE_MS = 10 * 60 * 1000;
 
@@ -920,6 +922,8 @@ export class CanonnBgsService {
   readonly loadLog = this.loadLogLines.asReadonly();
   /** One registry row per system with an architect on record, plus assignments made here; built as the list loads. */
   private registryRows: ArchitectRegistryRow[] = [];
+  /** Set once this page load's `assign` link has been acted on, so a table opened later doesn't repeat it. */
+  assignLinkOpened = false;
 
   /**
    * Every system (or just those of one `tier`): from memory if it was loaded less than
@@ -961,6 +965,25 @@ export class CanonnBgsService {
   refreshSystems(tier?: SystemsTier): Promise<BgsSnapshot> {
     this.loadedAt.delete(tier ?? '');
     return this.heldOrLoaded(tier, false);
+  }
+
+  /**
+   * One system as the API has it now, by name, for an `assign` link: the list may be a saved copy,
+   * or not have a system only just visited. Scored with the full list's constants. Null if the API
+   * doesn't know the system or can't be asked; never rejects.
+   */
+  async getSystem(name: string): Promise<BgsRow | null> {
+    try {
+      const [record, { config }] = await Promise.all([
+        this.fetchJson<BgsSystemRecord>(`${QUERY_BASE}/bgs/system?name=${encodeURIComponent(name)}`, SYSTEM_TIMEOUT_MS),
+        this.getSystems(),
+      ]);
+      const row = this.toRow(record, config, new Set(config.placeholders));
+      const recent = this.readRecentAssignments().find(a => a.systemName === row.systemName);
+      return recent ? rowWithAssignment(row, recent) : row;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -1179,6 +1202,8 @@ export class CanonnBgsService {
     for (const assignment of this.readRecentAssignments()) {
       const index = rows.findIndex(r => r.systemName === assignment.systemName);
       if (index < 0) {
+        // Not in this list (one tier's, or a system only just visited): remember it until it expires.
+        kept.push(assignment);
         continue;
       }
       const caughtUp = (rows[index].architect ?? '').toLowerCase() === assignment.architect.trim().toLowerCase();
